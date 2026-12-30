@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Inventário Escritório</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --surface: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --danger: #dc2626;
+      --ok: #16a34a;
+      --warn: #d97706;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 96px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+    }
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .title-group h1 { margin: 0; font-size: 1.2rem; }
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .dot {
+      width: 9px; height: 9px; border-radius: 50%; background: var(--warn); display: inline-block;
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--danger); }
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 40px;
+    }
+    .chip-btn:active { background: #e5e7eb; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .tab {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      color: var(--muted);
+      padding: 10px 6px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      min-height: 44px;
+    }
+    .tab.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    .summary {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .card-stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .card-stat .label { font-size: 0.8rem; color: var(--muted); }
+    .card-stat .value { font-size: 1.5rem; font-weight: 800; margin-top: 2px; }
+    .search-box {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      font-size: 1rem;
+      margin-bottom: 14px;
+      background: var(--surface);
+    }
+    .list { display: flex; flex-direction: column; gap: 10px; }
+    .item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .item-info { flex: 1; min-width: 0; cursor: pointer; }
+    .item-name {
+      font-weight: 700;
+      font-size: 1.05rem;
+      word-break: break-word;
+    }
+    .item-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .item-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .qty-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      font-size: 1.6rem;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qty-btn:active { background: #e5e7eb; transform: scale(0.96); }
+    .qty-btn.plus { background: #eff6ff; color: var(--primary); border-color: #bfdbfe; }
+    .qty-val {
+      min-width: 40px;
+      text-align: center;
+      font-size: 1.3rem;
+      font-weight: 800;
+    }
+    .del-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: none;
+      background: #fee2e2;
+      color: var(--danger);
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 40px 16px;
+      background: var(--surface);
+      border-radius: 14px;
+      border: 1px dashed var(--border);
+    }
+    .fab {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      padding: 16px 24px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      box-shadow: 0 10px 25px rgba(37, 99, 235, 0.35);
+      cursor: pointer;
+      z-index: 30;
+    }
+    .fab:active { background: var(--primary-hover); transform: scale(0.98); }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 420px;
+      padding: 20px;
+    }
+    .modal h2 { margin: 0 0 14px; font-size: 1.2rem; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+    .field input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 1rem;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 16px;
+    }
+    .btn {
+      padding: 12px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      min-height: 44px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-ghost { background: #f9fafb; color: var(--text); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div class="title-group">
+        <h1>Inventário Escritório</h1>
+        <div class="status-line">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">Conectando...</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="chip-btn" id="btnUser" type="button">👤 Definir nome</button>
+        <button class="chip-btn" id="btnRefresh" type="button">↻ Atualizar</button>
+        <button class="chip-btn" id="btnExport" type="button">⬇ Excel</button>
+      </div>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-cat="Dispositivos" type="button">Dispositivos</button>
+      <button class="tab" data-cat="Materiais" type="button">Materiais</button>
+      <button class="tab" data-cat="Peças" type="button">Peças</button>
+      <button class="tab" data-cat="Outros" type="button">Outros</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="summary">
+      <div class="card-stat">
+        <div class="label">Itens na aba (SKUs)</div>
+        <div class="value" id="statSkus">0</div>
+      </div>
+      <div class="card-stat">
+        <div class="label">Unidades totais</div>
+        <div class="value" id="statUnits">0</div>
+      </div>
+    </section>
+
+    <input type="search" id="searchInput" class="search-box" placeholder="Buscar nesta categoria..." />
+    <div id="itemList" class="list"></div>
+  </main>
+
+  <button class="fab" id="btnAdd" type="button">+ Adicionar Item</button>
+
+  <!-- Modal Adicionar / Editar -->
+  <div class="modal-backdrop" id="itemModal">
+    <div class="modal">
+      <h2 id="modalTitle">Adicionar Item</h2>
+      <form id="itemForm">
+        <div class="field">
+          <label for="inputNome">Nome do item</label>
+          <input id="inputNome" type="text" required placeholder="Ex.: Coletor Urovo DT50" />
+        </div>
+        <div class="field">
+          <label for="inputQtd">Quantidade</label>
+          <input id="inputQtd" type="number" min="0" value="1" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="btnCancelItem">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Responsável -->
+  <div class="modal-backdrop" id="userModal">
+    <div class="modal">
+      <h2>Quem está contando?</h2>
+      <form id="userForm">
+        <div class="field">
+          <label for="inputUser">Seu nome (aparece na planilha)</label>
+          <input id="inputUser" type="text" required placeholder="Ex.: Danilo" />
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary">Confirmar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzckw22jZwUSjvjohSbH6GDvKerXNkA0QBKZbGr0OUx-B5yHW7rmGP26L8nsGuNpJIHDw/exec';
+    const CATEGORIAS = ['Dispositivos', 'Materiais', 'Peças', 'Outros'];
+    const STORAGE_KEY = 'inventario_knc_cache_v1';
+    const USER_KEY = 'inventario_knc_user_v1';
+
+    let state = {
+      Dispositivos: [],
+      Materiais: [],
+      Peças: [],
+      Outros: []
+    };
+    let activeCat = 'Dispositivos';
+    let editingId = null;
+    let pendingRequests = 0;
+
+    // Elementos
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const btnUser = document.getElementById('btnUser');
+    const btnRefresh = document.getElementById('btnRefresh');
+    const btnExport = document.getElementById('btnExport');
+    const tabsEl = document.getElementById('tabs');
+    const statSkus = document.getElementById('statSkus');
+    const statUnits = document.getElementById('statUnits');
+    const searchInput = document.getElementById('searchInput');
+    const itemList = document.getElementById('itemList');
+    const btnAdd = document.getElementById('btnAdd');
+
+    const itemModal = document.getElementById('itemModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const itemForm = document.getElementById('itemForm');
+    const inputNome = document.getElementById('inputNome');
+    const inputQtd = document.getElementById('inputQtd');
+    const btnCancelItem = document.getElementById('btnCancelItem');
+
+    const userModal = document.getElementById('userModal');
+    const userForm = document.getElementById('userForm');
+    const inputUser = document.getElementById('inputUser');
+
+    function getUser() {
+      return localStorage.getItem(USER_KEY) || '';
+    }
+
+    function updateUserBtn() {
+      const u = getUser();
+      btnUser.textContent = u ? `👤 ${u}` : '👤 Definir nome';
+    }
+
+    function setStatus(mode, text) {
+      statusDot.className = 'dot' + (mode === 'ok' ? ' ok' : mode === 'err' ? ' err' : '');
+      statusText.textContent = text;
+    }
+
+    function saveCache() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function loadCache() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          CATEGORIAS.forEach(cat => {
+            if (Array.isArray(parsed[cat])) state[cat] = parsed[cat];
+          });
+        }
+      } catch (_) {}
+    }
+
+    function formatNow() {
+      return new Date().toLocaleString('pt-BR', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+      });
+    }
+
+    function uid() {
+      return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+    }
+
+    async function fetchAll() {
+      if (pendingRequests > 0) return;
+      setStatus('sync', 'Sincronizando...');
+      try {
+        const res = await fetch(API_URL, { method: 'GET' });
+        const json = await res.json();
+        if (json && json.ok && json.dados) {
+          CATEGORIAS.forEach(cat => {
+            state[cat] = Array.isArray(json.dados[cat]) ? json.dados[cat] : [];
+          });
+          saveCache();
+          render();
+          setStatus('ok', 'Sincronizado');
+        } else {
+          setStatus('err', 'Erro ao ler planilha');
+        }
+      } catch (_) {
+        setStatus('err', 'Offline - salvo localmente');
+      }
+    }
+
+    async function sendAction(payload) {
+      pendingRequests++;
+      setStatus('sync', 'Salvando...');
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            ...payload,
+            responsavel: getUser() || 'Não informado'
+          })
+        });
+        const json = await res.json();
+        if (json && json.ok) {
+          setStatus('ok', 'Sincronizado');
+        } else {
+          setStatus('err', 'Erro ao salvar na planilha');
+        }
+      } catch (_) {
+        setStatus('err', 'Offline - salvo localmente');
+      } finally {
+        pendingRequests = Math.max(0, pendingRequests - 1);
+      }
+    }
+
+    function render() {
+      const term = searchInput.value.trim().toLowerCase();
+      const items = state[activeCat] || [];
+      const filtered = term
+        ? items.filter(i => (i.nome || '').toLowerCase().includes(term))
+        : items;
+
+      statSkus.textContent = items.length;
+      statUnits.textContent = items.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
+
+      if (filtered.length === 0) {
+        itemList.innerHTML = `<div class="empty">Nenhum item em <strong>${activeCat}</strong>.<br/>Toque em <strong>+ Adicionar Item</strong> para começar.</div>`;
+        return;
+      }
+
+      itemList.innerHTML = '';
+      filtered.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'item';
+        const meta = [item.responsavel, item.atualizadoEm].filter(Boolean).join(' • ') || 'Sem registro';
+
+        row.innerHTML = `
+          <div class="item-info">
+            <div class="item-name">${escapeHtml(item.nome)}</div>
+            <div class="item-meta">${escapeHtml(meta)}</div>
+          </div>
+          <div class="item-controls">
+            <button class="qty-btn" type="button" aria-label="Diminuir">−</button>
+            <div class="qty-val">${Number(item.quantidade) || 0}</div>
+            <button class="qty-btn plus" type="button" aria-label="Aumentar">+</button>
+            <button class="del-btn" type="button" aria-label="Excluir">🗑</button>
+          </div>
+        `;
+
+        row.querySelector('.item-info').addEventListener('click', () => openEdit(item));
+        row.querySelectorAll('.qty-btn')[0].addEventListener('click', () => changeQty(item, -1));
+        row.querySelectorAll('.qty-btn')[1].addEventListener('click', () => changeQty(item, +1));
+        row.querySelector('.del-btn').addEventListener('click', () => deleteItem(item));
+
+        itemList.appendChild(row);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function changeQty(item, delta) {
+      const novo = Math.max(0, (Number(item.quantidade) || 0) + delta);
+      item.quantidade = novo;
+      item.responsavel = getUser() || 'Não informado';
+      item.atualizadoEm = formatNow();
+      saveCache();
+      render();
+      sendAction({ acao: 'delta', id: item.id, categoria: activeCat, delta });
+    }
+
+    function deleteItem(item) {
+      if (!confirm(`Excluir "${item.nome}" de ${activeCat}?`)) return;
+      state[activeCat] = state[activeCat].filter(i => i.id !== item.id);
+      saveCache();
+      render();
+      sendAction({ acao: 'delete', id: item.id, categoria: activeCat });
+    }
+
+    function openAdd() {
+      editingId = null;
+      modalTitle.textContent = `Adicionar em ${activeCat}`;
+      inputNome.value = '';
+      inputQtd.value = 1;
+      itemModal.classList.add('open');
+      setTimeout(() => inputNome.focus(), 50);
+    }
+
+    function openEdit(item) {
+      editingId = item.id;
+      modalTitle.textContent = `Editar item (${activeCat})`;
+      inputNome.value = item.nome;
+      inputQtd.value = item.quantidade;
+      itemModal.classList.add('open');
+      setTimeout(() => inputNome.focus(), 50);
+    }
+
+    function closeItemModal() {
+      itemModal.classList.remove('open');
+    }
+
+    itemForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const nome = inputNome.value.trim();
+      const quantidade = Math.max(0, Number(inputQtd.value) || 0);
+      if (!nome) return;
+
+      const responsavel = getUser() || 'Não informado';
+      const atualizadoEm = formatNow();
+
+      if (editingId) {
+        const item = state[activeCat].find(i => i.id === editingId);
+        if (item) {
+          item.nome = nome;
+          item.quantidade = quantidade;
+          item.responsavel = responsavel;
+          item.atualizadoEm = atualizadoEm;
+          sendAction({ acao: 'update', id: item.id, categoria: activeCat, nome, quantidade });
+        }
+      } else {
+        const novoItem = { id: uid(), nome, quantidade: quantidade || 1, responsavel, atualizadoEm };
+        state[activeCat].push(novoItem);
+        sendAction({ acao: 'add', id: novoItem.id, categoria: activeCat, nome: novoItem.nome, quantidade: novoItem.quantidade });
+      }
+      saveCache();
+      render();
+      closeItemModal();
+    });
+
+    btnCancelItem.addEventListener('click', closeItemModal);
+    btnAdd.addEventListener('click', openAdd);
+    btnRefresh.addEventListener('click', fetchAll);
+    searchInput.addEventListener('input', render);
+
+    tabsEl.addEventListener('click', e => {
+      const btn = e.target.closest('.tab');
+      if (!btn) return;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      activeCat = btn.dataset.cat;
+      searchInput.value = '';
+      render();
+    });
+
+    btnUser.addEventListener('click', () => {
+      inputUser.value = getUser();
+      userModal.classList.add('open');
+      setTimeout(() => inputUser.focus(), 50);
+    });
+
+    userForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const name = inputUser.value.trim();
+      if (!name) return;
+      localStorage.setItem(USER_KEY, name);
+      updateUserBtn();
+      userModal.classList.remove('open');
+    });
+
+    btnExport.addEventListener('click', () => {
+      if (typeof XLSX !== 'undefined') {
+        const wb = XLSX.utils.book_new();
+        CATEGORIAS.forEach(cat => {
+          const rows = (state[cat] || []).map(i => ({
+            ID: i.id,
+            Nome: i.nome,
+            Quantidade: Number(i.quantidade) || 0,
+            Responsável: i.responsavel || '',
+            'Última Atualização': i.atualizadoEm || ''
+          }));
+          const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ ID: '', Nome: '', Quantidade: '', Responsável: '', 'Última Atualização': '' }]);
+          XLSX.utils.book_append_sheet(wb, ws, cat);
+        });
+        XLSX.writeFile(wb, `inventario_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      } else {
+        let csv = 'Categoria,ID,Nome,Quantidade,Responsável,Última Atualização\n';
+        CATEGORIAS.forEach(cat => {
+          (state[cat] || []).forEach(i => {
+            csv += `"${cat}","${i.id}","${String(i.nome).replace(/"/g, '""')}",${Number(i.quantidade) || 0},"${i.responsavel || ''}","${i.atualizadoEm || ''}"\n`;
+          });
+        });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `inventario_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+      }
+    });
+
+    // Inicialização
+    loadCache();
+    updateUserBtn();
+    render();
+    if (!getUser()) {
+      userModal.classList.add('open');
+      setTimeout(() => inputUser.focus(), 100);
+    }
+    fetchAll();
+    setInterval(() => {
+      if (!document.hidden) fetchAll();
+    }, 8000);
+  </script>
+</body>
+</html>
