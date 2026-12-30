@@ -144,6 +144,7 @@
       font-size: 0.8rem;
       color: var(--muted);
       margin-top: 4px;
+      word-break: break-word;
     }
     .item-controls {
       display: flex;
@@ -290,7 +291,7 @@
       </div>
     </section>
 
-    <input type="search" id="searchInput" class="search-box" placeholder="Buscar nesta categoria..." />
+    <input type="search" id="searchInput" class="search-box" placeholder="Buscar por nome ou SN..." />
     <div id="itemList" class="list"></div>
   </main>
 
@@ -304,6 +305,10 @@
         <div class="field">
           <label for="inputNome">Nome do item</label>
           <input id="inputNome" type="text" required placeholder="Ex.: Coletor Urovo DT50" />
+        </div>
+        <div class="field" id="snField">
+          <label for="inputSn">SN / Número de Série (opcional)</label>
+          <input id="inputSn" type="text" placeholder="Ex.: SN123456789" />
         </div>
         <div class="field">
           <label for="inputQtd">Quantidade</label>
@@ -336,7 +341,8 @@
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbzzR2NeHy_24EIEZzV838rqGlOWkbpIDPcH-v8okD9PXa5FiX2UEdnD7BFIzPCpxsn8/exec';
     const CATEGORIAS = ['Dispositivos', 'Materiais', 'Peças', 'Outros'];
-    const STORAGE_KEY = 'inventario_knc_cache_v1';
+    const CATS_COM_SN = ['Dispositivos', 'Materiais', 'Peças'];
+    const STORAGE_KEY = 'inventario_knc_cache_v2';
     const USER_KEY = 'inventario_knc_user_v1';
 
     let state = {
@@ -366,6 +372,8 @@
     const modalTitle = document.getElementById('modalTitle');
     const itemForm = document.getElementById('itemForm');
     const inputNome = document.getElementById('inputNome');
+    const snField = document.getElementById('snField');
+    const inputSn = document.getElementById('inputSn');
     const inputQtd = document.getElementById('inputQtd');
     const btnCancelItem = document.getElementById('btnCancelItem');
 
@@ -463,7 +471,10 @@
       const term = searchInput.value.trim().toLowerCase();
       const items = state[activeCat] || [];
       const filtered = term
-        ? items.filter(i => (i.nome || '').toLowerCase().includes(term))
+        ? items.filter(i =>
+            (i.nome || '').toLowerCase().includes(term) ||
+            (i.sn || '').toLowerCase().includes(term)
+          )
         : items;
 
       statSkus.textContent = items.length;
@@ -478,7 +489,11 @@
       filtered.forEach(item => {
         const row = document.createElement('div');
         row.className = 'item';
-        const meta = [item.responsavel, item.atualizadoEm].filter(Boolean).join(' • ') || 'Sem registro';
+        const meta = [
+          item.sn ? `SN: ${item.sn}` : '',
+          item.responsavel,
+          item.atualizadoEm
+        ].filter(Boolean).join(' • ') || 'Sem registro';
 
         row.innerHTML = `
           <div class="item-info">
@@ -530,7 +545,9 @@
       editingId = null;
       modalTitle.textContent = `Adicionar em ${activeCat}`;
       inputNome.value = '';
+      inputSn.value = '';
       inputQtd.value = 1;
+      snField.style.display = CATS_COM_SN.includes(activeCat) ? 'block' : 'none';
       itemModal.classList.add('open');
       setTimeout(() => inputNome.focus(), 50);
     }
@@ -539,7 +556,9 @@
       editingId = item.id;
       modalTitle.textContent = `Editar item (${activeCat})`;
       inputNome.value = item.nome;
+      inputSn.value = item.sn || '';
       inputQtd.value = item.quantidade;
+      snField.style.display = CATS_COM_SN.includes(activeCat) ? 'block' : 'none';
       itemModal.classList.add('open');
       setTimeout(() => inputNome.focus(), 50);
     }
@@ -551,6 +570,7 @@
     itemForm.addEventListener('submit', e => {
       e.preventDefault();
       const nome = inputNome.value.trim();
+      const sn = CATS_COM_SN.includes(activeCat) ? inputSn.value.trim() : '';
       const quantidade = Math.max(0, Number(inputQtd.value) || 0);
       if (!nome) return;
 
@@ -561,15 +581,16 @@
         const item = state[activeCat].find(i => i.id === editingId);
         if (item) {
           item.nome = nome;
+          item.sn = sn;
           item.quantidade = quantidade;
           item.responsavel = responsavel;
           item.atualizadoEm = atualizadoEm;
-          sendAction({ acao: 'update', id: item.id, categoria: activeCat, nome, quantidade });
+          sendAction({ acao: 'update', id: item.id, categoria: activeCat, nome, sn, quantidade });
         }
       } else {
-        const novoItem = { id: uid(), nome, quantidade: quantidade || 1, responsavel, atualizadoEm };
+        const novoItem = { id: uid(), nome, sn, quantidade: quantidade || 1, responsavel, atualizadoEm };
         state[activeCat].push(novoItem);
-        sendAction({ acao: 'add', id: novoItem.id, categoria: activeCat, nome: novoItem.nome, quantidade: novoItem.quantidade });
+        sendAction({ acao: 'add', id: novoItem.id, categoria: activeCat, nome: novoItem.nome, sn: novoItem.sn, quantidade: novoItem.quantidade });
       }
       saveCache();
       render();
@@ -613,19 +634,27 @@
           const rows = (state[cat] || []).map(i => ({
             ID: i.id,
             Nome: i.nome,
+            'SN / Série': i.sn || '',
             Quantidade: Number(i.quantidade) || 0,
             Responsável: i.responsavel || '',
             'Última Atualização': i.atualizadoEm || ''
           }));
-          const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ ID: '', Nome: '', Quantidade: '', Responsável: '', 'Última Atualização': '' }]);
+          const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{
+            ID: '',
+            Nome: '',
+            'SN / Série': '',
+            Quantidade: '',
+            Responsável: '',
+            'Última Atualização': ''
+          }]);
           XLSX.utils.book_append_sheet(wb, ws, cat);
         });
         XLSX.writeFile(wb, `inventario_${new Date().toISOString().slice(0, 10)}.xlsx`);
       } else {
-        let csv = 'Categoria,ID,Nome,Quantidade,Responsável,Última Atualização\n';
+        let csv = 'Categoria,ID,Nome,SN / Série,Quantidade,Responsável,Última Atualização\n';
         CATEGORIAS.forEach(cat => {
           (state[cat] || []).forEach(i => {
-            csv += `"${cat}","${i.id}","${String(i.nome).replace(/"/g, '""')}",${Number(i.quantidade) || 0},"${i.responsavel || ''}","${i.atualizadoEm || ''}"\n`;
+            csv += `"${cat}","${i.id}","${String(i.nome).replace(/"/g, '""')}","${String(i.sn || '').replace(/"/g, '""')}",${Number(i.quantidade) || 0},"${i.responsavel || ''}","${i.atualizadoEm || ''}"\n`;
           });
         });
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
